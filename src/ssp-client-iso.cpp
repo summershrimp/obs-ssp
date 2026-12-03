@@ -27,10 +27,6 @@ along with this program; If not, see <https://www.gnu.org/licenses/>
 #include <signal.h>
 #endif
 
-#if defined(__APPLE__)
-#include <dlfcn.h>
-#endif
-
 #include <QUuid>
 #include <QFileInfo>
 #include <QDir>
@@ -112,17 +108,8 @@ SSPClientIso::SSPClientIso(const std::string &ip, uint32_t bufferSize)
 	this->running = false;
 	this->pipe = nullptr;
 
-#if defined(_WIN64)
-	QFileInfo plugin_path(QString::fromUtf8(obs_get_module_binary_path(obs_current_module())));
-	ssp_connector_path = plugin_path.dir().filePath(QStringLiteral(SSP_CONNECTOR));
-#elif defined(__APPLE__)
-	Dl_info info;
-	dladdr((const void *)msg_free, &info);
-	QFileInfo plugin_path(info.dli_fname);
-	ssp_connector_path = plugin_path.dir().filePath(QStringLiteral(SSP_CONNECTOR));
-#else
-	ssp_connector_path = QStringLiteral(SSP_CONNECTOR);
-#endif
+	const QFileInfo plugin_path(QString::fromUtf8(obs_get_module_binary_path(obs_current_module())));
+	ssp_connector_path = plugin_path.absoluteDir().filePath(QStringLiteral(SSP_CONNECTOR));
 	connect(this, SIGNAL(Start()), this, SLOT(doStart()));
 }
 using namespace std::placeholders;

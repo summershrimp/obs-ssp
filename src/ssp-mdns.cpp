@@ -20,6 +20,7 @@ along with this program; If not, see <https://www.gnu.org/licenses/>
 #define _CRT_SECURE_NO_WARNINGS 1
 #endif
 
+#include <atomic>
 #include <map>
 #include <string>
 #include <mutex>
@@ -47,7 +48,7 @@ along with this program; If not, see <https://www.gnu.org/licenses/>
 #define DEFAULT_TTL 60
 
 struct mdns_args {
-	bool running;
+	std::atomic_bool running{false};
 	const char *service_str;
 	size_t service_str_size;
 } g_mdns_args;
@@ -62,8 +63,7 @@ uint16_t current_transaction_id;
 struct mdns_record current_mdns_record;
 
 pthread_t mdns_thread;
-
-#define MDNS_BUFFER_SIZE 2048
+static bool mdns_started;
 
 static char addrbuffer[64];
 static char namebuffer[256];
@@ -416,13 +416,14 @@ static int send_mdns_query(const char *service, size_t service_len)
 static void *mdns_loop(void *ptr)
 {
 	mdns_args *arg = (mdns_args *)ptr;
-	void *buffer = bzalloc(MDNS_BUFFER_SIZE);
-	int sock = mdns_socket_open_ipv4(0);
 	while (arg->running) {
-		send_mdns_query(arg->service_str, arg->service_str_size);
+		if (send_mdns_query(arg->service_str, arg->service_str_size) < 0) {
+			// A disconnected interface can fail immediately. Wait before retrying,
+			// but check cancellation so shutting down OBS does not wait two seconds.
+			for (int i = 0; i < 20 && arg->running; ++i)
+				os_sleep_ms(100);
+		}
 	}
-	mdns_socket_close(sock);
-	bfree(buffer);
 	return nullptr;
 }
 
@@ -434,19 +435,28 @@ void create_mdns_loop()
 	g_mdns_args.service_str = ZCAM_QUERY_DOMAIN;
 	g_mdns_args.service_str_size = strlen(ZCAM_QUERY_DOMAIN);
 	g_mdns_args.running = true;
-	pthread_create(&mdns_thread, nullptr, mdns_loop, (void *)&g_mdns_args);
+	mdns_started = pthread_create(&mdns_thread, nullptr, mdns_loop, &g_mdns_args) == 0;
+	if (!mdns_started) {
+		g_mdns_args.running = false;
+		ssp_blog(LOG_WARNING, "Failed to start the mDNS query thread.");
+		return;
+	}
 	ssp_blog(LOG_INFO, "mdns query thread started.");
 }
 
 void stop_mdns_loop()
 {
-	ssp_records_lock.lock();
-	ssp_records.clear();
-	ssp_records_lock.unlock();
+	if (!mdns_started)
+		return;
+
 	ssp_blog(LOG_INFO, "stop mdns query thread...");
-	while (g_mdns_args.running)
-		g_mdns_args.running = false;
+	g_mdns_args.running = false;
 	pthread_join(mdns_thread, nullptr);
+	mdns_started = false;
+	{
+		std::lock_guard<std::mutex> lock(ssp_records_lock);
+		ssp_records.clear();
+	}
 	ssp_blog(LOG_INFO, "mdns query thread stopped.");
 }
 
