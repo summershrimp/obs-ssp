@@ -8,6 +8,8 @@
 !/data
 !/src
 !/ssp_connector
+!/tests
+/tests/__pycache__/
 !.clang-format
 !.gersemirc
 !.gitignore

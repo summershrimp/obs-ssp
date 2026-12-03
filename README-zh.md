@@ -9,7 +9,7 @@ Network A/V in OBS Studio with Simple Stream Protocol(SSP).
 ![obs-ssp](./images/obs-ssp.png)
 
 ## 下载
-目前支持Windows和macOS 10.14+，安装包请到 [Releases](https://github.com/summershrimp/obs-ssp/releases) 页面下载.
+当前构建目标为 OBS Studio 33.0.3，支持 Windows x64、macOS 13+（通用二进制）和 Ubuntu 26.04 x86_64。安装包请到 [Releases](https://github.com/summershrimp/obs-ssp/releases) 页面下载.
 
 ## 交流群
 

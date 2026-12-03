@@ -73,7 +73,7 @@ jobs:
 
   macos-build:
     name: Build for macOS 🍏
-    runs-on: macos-15
+    runs-on: macos-26
     needs: check-event
     defaults:
       run:
@@ -90,8 +90,8 @@ jobs:
           : Set Up Environment 🔧
           if (( ${+RUNNER_DEBUG} )) setopt XTRACE
 
-          print '::group::Enable Xcode 16.1'
-          sudo xcode-select --switch /Applications/Xcode_16.1.0.app/Contents/Developer
+          print '::group::Enable Xcode 26.5'
+          sudo xcode-select --switch /Applications/Xcode_26.5.app/Contents/Developer
           print '::endgroup::'
 
           print '::group::Clean Homebrew Environment'
@@ -180,7 +180,7 @@ jobs:
     name: Build for Ubuntu 🐧
     strategy:
       matrix:
-        os: [ubuntu-24.04]
+        os: [ubuntu-26.04]
     runs-on: ${{ matrix.os }}
     needs: check-event
     defaults:
@@ -204,6 +204,18 @@ jobs:
           echo "pluginName=${product_name}" >> $GITHUB_OUTPUT
           echo "pluginVersion=${product_version}" >> $GITHUB_OUTPUT
 
+      - name: Install pinned OBS Studio SDK and dependencies
+        run: |
+          version="$(jq -er '.dependencies["obs-studio"].version' buildspec.json)"
+          hash="$(jq -er '.dependencies["obs-studio"].linuxDebSha256' buildspec.json)"
+          asset="OBS-Studio-${version}-Ubuntu-26.04-x86_64.deb"
+          curl --fail --location --retry 3 --output "${RUNNER_TEMP}/${asset}" \
+            "https://github.com/obsproject/obs-studio/releases/download/${version}/${asset}"
+          printf '%s  %s\n' "${hash}" "${RUNNER_TEMP}/${asset}" | sha256sum --check
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "${RUNNER_TEMP}/${asset}" \
+            qt6-base-dev libsimde-dev libssl-dev libavcodec-dev libavutil-dev xvfb xauth
+
       - uses: actions/cache/restore@v4
         id: ccache-cache
         with:
@@ -217,6 +229,16 @@ jobs:
         with:
           target: x86_64
           config: ${{ needs.check-event.outputs.config }}
+
+      - name: Test native SSP connector
+        run: ctest --test-dir build_x86_64 --output-on-failure
+
+      - name: Load installed SSP package in OBS 33
+        run: |
+          version="$(jq -er '.dependencies["obs-studio"].version' buildspec.json)"
+          xvfb-run -a python3 tests/smoke_obs.py --obs-version "${version}" \
+            --stage "release/${{ needs.check-event.outputs.config }}" \
+            --libobs /usr/local/lib/x86_64-linux-gnu/libobs.so
 
       - name: Package Plugin 📀
         uses: ./.github/actions/package-plugin
@@ -252,7 +274,7 @@ jobs:
 
   windows-build:
     name: Build for Windows 🪟
-    runs-on: windows-2022
+    runs-on: windows-2025-vs2026
     needs: check-event
     defaults:
       run:
@@ -283,6 +305,20 @@ jobs:
         with:
           target: x64
           config: ${{ needs.check-event.outputs.config }}
+
+      - name: Load installed SSP package in native Windows OBS 33
+        run: |
+          $dep = (Get-Content buildspec.json -Raw | ConvertFrom-Json).dependencies.'obs-studio'
+          $zip = Join-Path $env:RUNNER_TEMP 'obs-windows-x64.zip'
+          $runtime = Join-Path $env:RUNNER_TEMP 'obs-runtime'
+          $url = "https://github.com/obsproject/obs-studio/releases/download/$($dep.version)/OBS-Studio-$($dep.version)-Windows-x64.zip"
+          Invoke-WebRequest $url -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $dep.windowsZipSha256) {
+            throw "Incorrect OBS Studio x64 archive checksum."
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $runtime
+          python tests/smoke_obs.py --obs-version $dep.version --stage "release/${{ needs.check-event.outputs.config }}" --libobs "$runtime/bin/64bit/obs.dll"
+          if ($LASTEXITCODE -ne 0) { throw "OBS 33 smoke test failed." }
 
       - name: Package Plugin 📀
         uses: ./.github/actions/package-plugin

@@ -155,11 +155,11 @@ Full protocol documentation: [`ssp_connector/SSP_PROTOCOL.md`](ssp_connector/SSP
 The build configuration tracks [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate/commit/3e7d7ac3b5342cd7d9b88890b9c70b472d1520fc).
 Use CMake 3.30+ and initialize submodules with `git submodule update --init --recursive`.
 
-- Windows: Visual Studio 2022 and Windows SDK 10.0.22621. Run `cmake --preset windows-x64`, then `cmake --build --preset windows-x64`.
-- macOS: Xcode 16+ with the macOS 15 SDK. Run `cmake --preset macos`, then `cmake --build --preset macos`. The universal plugin targets macOS 12+.
-- Stage Windows files with `cmake --install build_x64 --config RelWithDebInfo --prefix release/RelWithDebInfo`; copy the resulting `obs-ssp` directory to `%PROGRAMDATA%/obs-studio/plugins/`. The connector and libssp DLL must remain beside the plugin DLL.
+- Windows: CMake 4.2+, Visual Studio 2026 with the v143 (14.44) toolset, and Windows SDK 10.0.26100.0. Run `cmake --preset windows-x64`, then `cmake --build --preset windows-x64`.
+- macOS: Xcode 26.5. Run `cmake --preset macos`, then `cmake --build --preset macos`. The universal plugin targets macOS 13+.
+- Stage Windows files with `cmake --install build_x64 --config RelWithDebInfo --prefix release/RelWithDebInfo`; copy the resulting `obs-ssp` directory to `%PROGRAMDATA%/obs-studio/plugins/`. The plugin DLL, connector executable, and libssp DLL go directly in that directory, alongside the `data` directory (do not put them under `bin/64bit`). Remove a previous copy in the legacy layout to avoid loading duplicates.
 
-CMake fetches the OBS 31.1.1 SDK, prebuilt dependencies, and Qt 6. Windows and macOS use libssp by default, while Linux uses the native SSP connector. Qt is required for camera controls and discovery. Scripts under `.github/scripts/` are intended for CI.
+CMake fetches the OBS 33.0.3 SDK, prebuilt dependencies, and Qt 6 on Windows and macOS. On Ubuntu 26.04, install the OBS 33.0.3 package from the [official release](https://github.com/obsproject/obs-studio/releases/tag/33.0.3) together with `qt6-base-dev`, `libsimde-dev`, `libssl-dev`, `libavcodec-dev`, and `libavutil-dev`. Use `cmake --preset ubuntu-x86_64 -DSSP_BUILD_TESTS=ON`, then `cmake --build --preset ubuntu-x86_64` and `ctest --test-dir build_x86_64 --output-on-failure`. Install to the same prefix as OBS (normally `/usr/local` with the official Ubuntu package). Windows and macOS use libssp by default, while Linux uses the native SSP connector. Qt is required for camera controls and discovery. Scripts under `.github/scripts/` are intended for CI.
 
 ## License
 
